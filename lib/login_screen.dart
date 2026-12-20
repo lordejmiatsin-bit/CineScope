@@ -28,6 +28,7 @@ class _LoginScreenState extends State<LoginScreen>
 
   bool _isRegisterMode = false;
   bool _obscurePassword = true;
+  bool _isSubmitting = false;
 
   @override
   void initState() {
@@ -118,28 +119,35 @@ class _LoginScreenState extends State<LoginScreen>
     );
   }
 
-  void _submit() {
+  Future<void> _submit() async {
+    if (_isSubmitting) return;
     FocusScope.of(context).unfocus();
     HapticFeedback.mediumImpact();
     final loginText = _loginController.text.trim();
     final password = _passwordController.text.trim();
 
-    if (_isRegisterMode) {
-      final error = appState.register(
-        name: _nameController.text,
-        email: loginText,
-        password: password,
-      );
-      if (error != null) {
-        _showError(error);
-        return;
+    setState(() => _isSubmitting = true);
+    String? error;
+    try {
+      if (_isRegisterMode) {
+        error = await appState.register(
+          name: _nameController.text,
+          email: loginText,
+          password: password,
+        );
+      } else {
+        error = await appState.login(loginText, password);
       }
-    } else {
-      final error = appState.login(loginText, password);
-      if (error != null) {
-        _showError(error);
-        return;
-      }
+    } catch (_) {
+      error = 'Չհաջողվեց մուտք գործել: Կրկին փորձեք:';
+    }
+
+    if (!mounted) return;
+    setState(() => _isSubmitting = false);
+
+    if (error != null) {
+      _showError(error);
+      return;
     }
 
     _goToHome();
@@ -351,18 +359,26 @@ class _LoginScreenState extends State<LoginScreen>
                                 ),
                                 const SizedBox(height: 22),
                                 _LiquidGlassButton(
-                                  label: _isRegisterMode
-                                      ? 'Գրանցվել'
-                                      : 'Մուտք գործել',
+                                  label: _isSubmitting
+                                      ? 'Սպասեք...'
+                                      : (_isRegisterMode
+                                          ? 'Գրանցվել'
+                                          : 'Մուտք գործել'),
                                   shimmerAnimation: _ambientCtrl,
-                                  onPressed: _submit,
+                                  onPressed: () {
+                                    _submit();
+                                  },
                                 ),
                                 const SizedBox(height: 12),
                                 _LiquidGuestButton(
                                   label: 'Շարունակել որպես հյուր',
-                                  onPressed: () {
+                                  onPressed: () async {
+                                    if (_isSubmitting) return;
                                     HapticFeedback.selectionClick();
-                                    appState.loginAsGuest();
+                                    setState(() => _isSubmitting = true);
+                                    await appState.loginAsGuest();
+                                    if (!mounted) return;
+                                    setState(() => _isSubmitting = false);
                                     _goToHome();
                                   },
                                 ),

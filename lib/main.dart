@@ -2,12 +2,15 @@ import 'dart:math';
 import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'app_state.dart';
 import 'home_screen.dart';
 import 'login_screen.dart';
 import 'watchlist_screen.dart';
 import 'profile_screen.dart';
 
-void main() {
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  await appState.init();
   runApp(const CineScopeApp());
 }
 

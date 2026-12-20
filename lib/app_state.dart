@@ -1,22 +1,10 @@
 import 'package:flutter/material.dart';
+
+import 'data/database_service.dart';
 import 'movie_data.dart';
 import 'movie_model.dart';
 
 enum MovieSortMode { defaultOrder, highestRating, newestYear, alphabetical }
-
-class UserAccount {
-  String name;
-  final String login;
-  final String password;
-  final bool isAdmin;
-
-  UserAccount({
-    required this.name,
-    required this.login,
-    required this.password,
-    this.isAdmin = false,
-  });
-}
 
 class MovieReviewEntry {
   final String authorName;
@@ -41,37 +29,56 @@ class _UserData {
 }
 
 class AppState extends ChangeNotifier {
-  final List<Movie> movies = List<Movie>.from(movieList);
+  final DatabaseService _db = DatabaseService.instance;
 
-  final List<UserAccount> _accounts = [
-    UserAccount(
-      name: 'Ադմինիստրատոր',
-      login: 'admin',
-      password: 'admin123',
-      isAdmin: true,
-    ),
-    UserAccount(
-      name: 'Իշխան',
-      login: 'user',
-      password: '1234',
-      isAdmin: false,
-    ),
-  ];
+  List<Movie> movies = List<Movie>.from(movieList);
 
-  final Map<String, _UserData> _userDataByLogin = {};
-
+  int? _currentUserId;
   bool isLoggedIn = false;
   bool isAdmin = false;
-  String _currentLoginKey = 'guest';
   String userName = 'Հյուր';
+  bool isInitialized = false;
 
-  // Home screen-ի ֆիլտրերի վիճակը (որ թերթելիս չկորչի)
   String searchQuery = '';
   String selectedGenre = 'Բոլորը';
   MovieSortMode sortMode = MovieSortMode.defaultOrder;
 
-  _UserData get _currentData {
-    return _userDataByLogin.putIfAbsent(_currentLoginKey, () => _UserData());
+  final Map<int, List<MovieReviewEntry>> _otherReviewsCache = {};
+  int _totalRegisteredUsers = 0;
+  int _totalAllReviewsCount = 0;
+
+  _UserData _currentData = _UserData();
+
+  Future<void> init() async {
+    if (isInitialized) return;
+    await _db.database;
+    await reloadMovies();
+    await refreshGlobalStats();
+    isInitialized = true;
+    notifyListeners();
+  }
+
+  Future<void> reloadMovies() async {
+    movies = await _db.getAllMovies();
+    _refreshCurrentWatchlistRefs();
+    notifyListeners();
+  }
+
+  Future<void> refreshGlobalStats() async {
+    _totalRegisteredUsers = await _db.getTotalUsersCount();
+    _totalAllReviewsCount = await _db.getTotalReviewsCount();
+  }
+
+  void _refreshCurrentWatchlistRefs() {
+    final byId = {for (final m in movies) m.id: m};
+    final updated = <Movie>[];
+    for (final item in _currentData.watchlist) {
+      final fresh = byId[item.id];
+      if (fresh != null) updated.add(fresh);
+    }
+    _currentData.watchlist
+      ..clear()
+      ..addAll(updated);
   }
 
   void setSearchQuery(String query) {
@@ -91,7 +98,7 @@ class AppState extends ChangeNotifier {
 
   // === EMIL (DB): Մուտք և Գրանցում (users աղյուսակ, SHA-256) ===
 
-  String? login(String loginInput, String passwordInput) {
+  Future<String?> login(String loginInput, String passwordInput) async {
     final cleanLogin = loginInput.trim().toLowerCase();
     final cleanPass = passwordInput.trim();
 
@@ -99,24 +106,27 @@ class AppState extends ChangeNotifier {
       return 'Խնդրում ենք լրացնել բոլոր դաշտերը';
     }
 
-    for (final acc in _accounts) {
-      if (acc.login.toLowerCase() == cleanLogin && acc.password == cleanPass) {
-        isLoggedIn = true;
-        isAdmin = acc.isAdmin;
-        _currentLoginKey = acc.login.toLowerCase();
-        userName = acc.name;
-        notifyListeners();
-        return null;
-      }
+    final user = await _db.getUserByLogin(cleanLogin);
+    if (user == null) {
+      return 'Սխալ մուտքանուն կամ գաղտնաբառ';
     }
-    return 'Սխալ մուտքանուն կամ գաղտնաբառ';
+
+    final salt = (user['salt'] as String?) ?? '';
+    final hash = (user['password_hash'] as String?) ?? '';
+    if (!_db.verifyPassword(cleanPass, salt, hash)) {
+      return 'Սխալ մուտքանուն կամ գաղտնաբառ';
+    }
+
+    await _setCurrentUserFromRow(user);
+    notifyListeners();
+    return null;
   }
 
-  String? register({
+  Future<String?> register({
     required String name,
     required String email,
     required String password,
-  }) {
+  }) async {
     final cleanName = name.trim();
     final cleanEmail = email.trim().toLowerCase();
     final cleanPass = password.trim();
@@ -130,54 +140,106 @@ class AppState extends ChangeNotifier {
     if (cleanPass.length < 4) {
       return 'Գաղտնաբառը պետք է լինի առնվազն 4 նիշ';
     }
-    if (_accounts.any((a) => a.login.toLowerCase() == cleanEmail)) {
+
+    final existing = await _db.getUserByLogin(cleanEmail);
+    if (existing != null) {
       return 'Այս մուտքանունը արդեն զբաղված է';
     }
 
-    final newAcc = UserAccount(
+    final userId = await _db.createUser(
       name: cleanName,
       login: cleanEmail,
       password: cleanPass,
       isAdmin: false,
     );
-    _accounts.add(newAcc);
-    isLoggedIn = true;
-    isAdmin = false;
-    _currentLoginKey = cleanEmail;
-    userName = cleanName;
+    final user = await _db.getUserById(userId);
+    if (user != null) {
+      await _setCurrentUserFromRow(user);
+    } else {
+      isLoggedIn = true;
+      isAdmin = false;
+      _currentUserId = userId;
+      userName = cleanName;
+      _currentData = _UserData();
+    }
+    await refreshGlobalStats();
     notifyListeners();
     return null;
   }
 
-  void loginAsGuest() {
-    isLoggedIn = true;
-    isAdmin = false;
-    _currentLoginKey = 'guest';
-    userName = 'Հյուր';
+  Future<void> loginAsGuest() async {
+    final user = await _db.getUserByLogin('guest');
+    if (user != null) {
+      await _setCurrentUserFromRow(user);
+    } else {
+      isLoggedIn = true;
+      isAdmin = false;
+      _currentUserId = null;
+      userName = 'Հյուր';
+      _currentData = _UserData();
+    }
     notifyListeners();
+  }
+
+  Future<void> _setCurrentUserFromRow(Map<String, Object?> user) async {
+    _currentUserId = (user['id'] as num).toInt();
+    userName = (user['name'] as String?) ?? 'Հյուր';
+    isAdmin = ((user['is_admin'] as num?)?.toInt() ?? 0) == 1;
+    isLoggedIn = true;
+    await _loadCurrentUserData();
+  }
+
+  Future<void> _loadCurrentUserData() async {
+    final userId = _currentUserId;
+    if (userId == null) {
+      _currentData = _UserData();
+      return;
+    }
+
+    final data = _UserData();
+    data.autoRemoveFromWatchlist = await _db.getAutoRemoveFromWatchlist(userId);
+    final watchlistIds = await _db.getWatchlistMovieIds(userId);
+    final byId = {for (final m in movies) m.id: m};
+    for (final id in watchlistIds) {
+      final movie = byId[id];
+      if (movie != null) data.watchlist.add(movie);
+    }
+    data.watchedIds
+      ..clear()
+      ..addAll(await _db.getWatchedMovieIds(userId));
+    data.userRatings
+      ..clear()
+      ..addAll(await _db.getUserRatings(userId));
+    data.userReviews
+      ..clear()
+      ..addAll(await _db.getUserReviews(userId));
+    _currentData = data;
   }
 
   void logout() {
     isLoggedIn = false;
     isAdmin = false;
+    _currentUserId = null;
+    userName = 'Հյուր';
+    _currentData = _UserData();
+    _otherReviewsCache.clear();
     notifyListeners();
   }
 
-  void updateUserName(String newName) {
+  Future<void> updateUserName(String newName) async {
     final trimmed = newName.trim();
     if (trimmed.isEmpty) return;
     userName = trimmed;
-    for (final acc in _accounts) {
-      if (acc.login.toLowerCase() == _currentLoginKey) {
-        acc.name = trimmed;
-      }
+    final userId = _currentUserId;
+    if (userId != null) {
+      await _db.updateUserName(userId, trimmed);
     }
     notifyListeners();
   }
 
   // === EMIL (DB): Ֆիլմերի CRUD (movies աղյուսակ) ===
 
-  void addMovie({
+  Future<void> addMovie({
     required String title,
     required String genre,
     required int year,
@@ -188,13 +250,9 @@ class AppState extends ChangeNotifier {
     String? posterUrl,
     String? trailerUrl,
     List<CastMember> cast = const [],
-  }) {
-    final nextId = movies.isEmpty
-        ? 1
-        : movies.map((m) => m.id).reduce((a, b) => a > b ? a : b) + 1;
-
+  }) async {
     final newMovie = Movie(
-      id: nextId,
+      id: 0,
       title: title.trim(),
       genre: genre.trim(),
       year: year,
@@ -203,41 +261,37 @@ class AppState extends ChangeNotifier {
       description: description.trim(),
       director: director.trim(),
       duration: duration.trim(),
-      posterUrl: (posterUrl != null && posterUrl.trim().isNotEmpty)
-          ? posterUrl.trim()
-          : null,
-      trailerUrl: (trailerUrl != null && trailerUrl.trim().isNotEmpty)
-          ? trailerUrl.trim()
-          : null,
+      posterUrl: (posterUrl != null && posterUrl.trim().isNotEmpty) ? posterUrl.trim() : null,
+      trailerUrl: (trailerUrl != null && trailerUrl.trim().isNotEmpty) ? trailerUrl.trim() : null,
       cast: cast,
     );
 
-    movies.insert(0, newMovie);
+    final inserted = await _db.insertMovie(newMovie);
+    movies.insert(0, inserted);
     notifyListeners();
   }
 
-  void updateMovie(Movie updated) {
+  Future<void> updateMovie(Movie updated) async {
+    await _db.updateMovie(updated);
     final idx = movies.indexWhere((m) => m.id == updated.id);
     if (idx != -1) {
       movies[idx] = updated;
-      for (final data in _userDataByLogin.values) {
-        final wIdx = data.watchlist.indexWhere((m) => m.id == updated.id);
-        if (wIdx != -1) {
-          data.watchlist[wIdx] = updated;
-        }
-      }
-      notifyListeners();
+    } else {
+      movies.insert(0, updated);
     }
+    _refreshCurrentWatchlistRefs();
+    notifyListeners();
   }
 
-  void deleteMovie(int movieId) {
+  Future<void> deleteMovie(int movieId) async {
+    await _db.deleteMovie(movieId);
     movies.removeWhere((m) => m.id == movieId);
-    for (final data in _userDataByLogin.values) {
-      data.watchlist.removeWhere((m) => m.id == movieId);
-      data.watchedIds.remove(movieId);
-      data.userRatings.remove(movieId);
-      data.userReviews.remove(movieId);
-    }
+    _currentData.watchlist.removeWhere((m) => m.id == movieId);
+    _currentData.watchedIds.remove(movieId);
+    _currentData.userRatings.remove(movieId);
+    _currentData.userReviews.remove(movieId);
+    _otherReviewsCache.remove(movieId);
+    await refreshGlobalStats();
     notifyListeners();
   }
 
@@ -249,43 +303,71 @@ class AppState extends ChangeNotifier {
     return _currentData.watchlist.any((m) => m.id == movieId);
   }
 
-  void toggleWatchlist(Movie movie) {
+  Future<void> toggleWatchlist(Movie movie) async {
+    final userId = _currentUserId;
     if (isInWatchlist(movie.id)) {
       _currentData.watchlist.removeWhere((m) => m.id == movie.id);
+      if (userId != null) {
+        await _db.removeFromWatchlist(userId, movie.id);
+      }
     } else {
       _currentData.watchlist.add(movie);
+      if (userId != null) {
+        await _db.addToWatchlist(userId, movie.id);
+      }
     }
     notifyListeners();
   }
 
-  void removeFromWatchlist(int movieId) {
+  Future<void> removeFromWatchlist(int movieId) async {
     _currentData.watchlist.removeWhere((m) => m.id == movieId);
+    final userId = _currentUserId;
+    if (userId != null) {
+      await _db.removeFromWatchlist(userId, movieId);
+    }
     notifyListeners();
   }
 
-  void restoreToWatchlist(int index, Movie movie) {
+  Future<void> restoreToWatchlist(int index, Movie movie) async {
     if (isInWatchlist(movie.id)) return;
-    final list = _currentData.watchlist;
-    final safeIndex = index <= list.length ? index : list.length;
-    list.insert(safeIndex, movie);
+    final safeIndex = index <= _currentData.watchlist.length ? index : _currentData.watchlist.length;
+    _currentData.watchlist.insert(safeIndex, movie);
+    final userId = _currentUserId;
+    if (userId != null) {
+      await _db.addToWatchlist(userId, movie.id);
+    }
     notifyListeners();
   }
 
-  void clearWatchlist() {
+  Future<void> clearWatchlist() async {
     _currentData.watchlist.clear();
+    final userId = _currentUserId;
+    if (userId != null) {
+      await _db.clearWatchlist(userId);
+    }
     notifyListeners();
   }
 
   bool isWatched(int movieId) => _currentData.watchedIds.contains(movieId);
 
-  void toggleWatched(Movie movie) {
-    if (_currentData.watchedIds.contains(movie.id)) {
-      _currentData.watchedIds.remove(movie.id);
-    } else {
+  Future<void> toggleWatched(Movie movie) async {
+    final userId = _currentUserId;
+    final newValue = !_currentData.watchedIds.contains(movie.id);
+    if (newValue) {
       _currentData.watchedIds.add(movie.id);
       if (_currentData.autoRemoveFromWatchlist) {
         _currentData.watchlist.removeWhere((m) => m.id == movie.id);
       }
+    } else {
+      _currentData.watchedIds.remove(movie.id);
+    }
+    if (userId != null) {
+      await _db.setWatched(
+        userId,
+        movie.id,
+        newValue,
+        autoRemove: _currentData.autoRemoveFromWatchlist,
+      );
     }
     notifyListeners();
   }
@@ -294,11 +376,12 @@ class AppState extends ChangeNotifier {
 
   String getUserReview(int movieId) => _currentData.userReviews[movieId] ?? '';
 
-  void saveReviewAndRating({
+  Future<void> saveReviewAndRating({
     required Movie movie,
     required int rating,
     required String review,
-  }) {
+  }) async {
+    final userId = _currentUserId;
     _currentData.watchedIds.add(movie.id);
     _currentData.userRatings[movie.id] = rating;
     if (review.trim().isNotEmpty) {
@@ -309,54 +392,59 @@ class AppState extends ChangeNotifier {
     if (_currentData.autoRemoveFromWatchlist) {
       _currentData.watchlist.removeWhere((m) => m.id == movie.id);
     }
+    if (userId != null) {
+      await _db.saveReviewAndRating(
+        userId: userId,
+        movieId: movie.id,
+        rating: rating,
+        review: review,
+        autoRemove: _currentData.autoRemoveFromWatchlist,
+      );
+    }
+    await refreshGlobalStats();
     notifyListeners();
   }
 
-  void deleteReview(int movieId) {
+  Future<void> deleteReview(int movieId) async {
+    final userId = _currentUserId;
     _currentData.userReviews.remove(movieId);
+    if (userId != null) {
+      await _db.deleteReview(userId, movieId);
+    }
+    await refreshGlobalStats();
     notifyListeners();
   }
 
   bool get autoRemoveFromWatchlist => _currentData.autoRemoveFromWatchlist;
 
-  void setAutoRemoveFromWatchlist(bool value) {
+  Future<void> setAutoRemoveFromWatchlist(bool value) async {
     _currentData.autoRemoveFromWatchlist = value;
+    final userId = _currentUserId;
+    if (userId != null) {
+      await _db.setAutoRemoveFromWatchlist(userId, value);
+    }
     notifyListeners();
   }
 
-  // Մյուս իրական օգտատերերի կարծիքները տվյալ ֆիլմի համար
   List<MovieReviewEntry> otherReviewsForMovie(int movieId) {
-    final result = <MovieReviewEntry>[];
-    for (final entry in _userDataByLogin.entries) {
-      if (entry.key == _currentLoginKey) continue;
-      final data = entry.value;
-      final rating = data.userRatings[movieId];
-      final review = data.userReviews[movieId] ?? '';
-      if (rating != null || review.isNotEmpty) {
-        String authorName = entry.key;
-        for (final acc in _accounts) {
-          if (acc.login.toLowerCase() == entry.key) {
-            authorName = acc.name;
-            break;
-          }
-        }
-        result.add(MovieReviewEntry(
-          authorName: authorName,
-          authorLogin: entry.key,
-          rating: rating ?? 0,
-          review: review,
-        ));
-      }
-    }
-    return result;
+    return _otherReviewsCache[movieId] ?? const [];
   }
 
-  // --- Վիճակագրություն Պրոֆիլի և Ադմինի համար ---
+  Future<void> loadOtherReviewsForMovie(int movieId) async {
+    final rows = await _db.getOtherReviewsForMovie(movieId, _currentUserId);
+    _otherReviewsCache[movieId] = rows
+        .map((r) => MovieReviewEntry(
+              authorName: r.authorName,
+              authorLogin: r.authorLogin,
+              rating: r.rating,
+              review: r.review,
+            ))
+        .toList();
+    notifyListeners();
+  }
 
   List<Movie> get watchedMovies {
-    return movies
-        .where((m) => _currentData.watchedIds.contains(m.id))
-        .toList();
+    return movies.where((m) => _currentData.watchedIds.contains(m.id)).toList();
   }
 
   int get watchedCount => watchedMovies.length;
@@ -372,23 +460,16 @@ class AppState extends ChangeNotifier {
 
   int get reviewsCount => _currentData.userReviews.length;
 
-  int get totalRegisteredUsers => _accounts.length;
+  int get totalRegisteredUsers => _totalRegisteredUsers;
 
-  int get totalAllReviewsCount {
-    int count = 0;
-    for (final data in _userDataByLogin.values) {
-      count += data.userReviews.length;
-    }
-    return count;
-  }
+  int get totalAllReviewsCount => _totalAllReviewsCount;
 
   Map<String, int> get genreBreakdown {
     final counts = <String, int>{};
     for (final m in watchedMovies) {
       counts[m.genre] = (counts[m.genre] ?? 0) + 1;
     }
-    final sorted = counts.entries.toList()
-      ..sort((a, b) => b.value.compareTo(a.value));
+    final sorted = counts.entries.toList()..sort((a, b) => b.value.compareTo(a.value));
     return Map.fromEntries(sorted);
   }
 
@@ -399,9 +480,7 @@ class AppState extends ChangeNotifier {
   }
 
   List<Movie> moviesByActor(String actorName) {
-    return movies
-        .where((m) => m.cast.any((c) => c.name == actorName))
-        .toList();
+    return movies.where((m) => m.cast.any((c) => c.name == actorName)).toList();
   }
 }
 

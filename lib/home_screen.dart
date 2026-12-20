@@ -263,9 +263,10 @@ class _HomeScreenState extends State<HomeScreen> {
                                       top: 8,
                                       right: 8,
                                       child: GestureDetector(
-                                        onTap: () {
+                                        onTap: () async {
                                           HapticFeedback.lightImpact();
-                                          appState.toggleWatchlist(movie);
+                                          await appState.toggleWatchlist(movie);
+                                          if (!mounted) return;
                                           ScaffoldMessenger.of(context)
                                               .clearSnackBars();
                                           ScaffoldMessenger.of(context)

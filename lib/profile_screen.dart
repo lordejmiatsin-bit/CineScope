@@ -53,7 +53,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     controller.dispose();
 
     if (newName != null && newName.trim().isNotEmpty) {
-      appState.updateUserName(newName);
+      await appState.updateUserName(newName);
     }
   }
 
@@ -358,7 +358,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                 tooltip: 'Դարձնել չդիտված',
                                 icon: const Icon(Icons.close,
                                     color: Colors.white54, size: 18),
-                                onPressed: () => appState.toggleWatched(movie),
+                                onPressed: () async {
+                                  await appState.toggleWatched(movie);
+                                },
                               ),
                               onTap: () {
                                 Navigator.push(
@@ -391,9 +393,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
                           value: appState.autoRemoveFromWatchlist,
                           thumbColor: WidgetStateProperty.all(Colors.white),
                           activeTrackColor: Colors.redAccent,
-                          onChanged: (val) {
+                          onChanged: (val) async {
                             HapticFeedback.lightImpact();
-                            appState.setAutoRemoveFromWatchlist(val);
+                            await appState.setAutoRemoveFromWatchlist(val);
                           },
                         ),
                       ],
