@@ -272,13 +272,25 @@ class ActorAvatarView extends StatelessWidget {
     final hasUrl = photoUrl != null && photoUrl!.trim().isNotEmpty;
 
     if (hasUrl) {
-      return CircleAvatar(
-        radius: radius,
-        backgroundColor: _avatarColor(),
-        backgroundImage: NetworkImage(photoUrl!.trim()),
+      return ClipOval(
+        child: Image.network(
+          photoUrl!.trim(),
+          width: radius * 2,
+          height: radius * 2,
+          fit: BoxFit.cover,
+          loadingBuilder: (context, child, loadingProgress) {
+            if (loadingProgress == null) return child;
+            return _buildFallback();
+          },
+          errorBuilder: (_, __, ___) => _buildFallback(),
+        ),
       );
     }
 
+    return _buildFallback();
+  }
+
+  Widget _buildFallback() {
     final base = _avatarColor();
     return Container(
       width: radius * 2,

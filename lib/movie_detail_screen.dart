@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -29,6 +31,7 @@ class _MovieDetailScreenState extends State<MovieDetailScreen> {
       text: appState.getUserReview(widget.movie.id),
     );
     _selectedRating = appState.getUserRating(widget.movie.id) ?? 8;
+    unawaited(appState.loadOtherReviewsForMovie(widget.movie.id));
   }
 
   @override
@@ -197,9 +200,10 @@ class _MovieDetailScreenState extends State<MovieDetailScreen> {
                   inWatchlist ? Icons.bookmark : Icons.bookmark_border,
                   color: inWatchlist ? Colors.redAccent : Colors.white,
                 ),
-                onPressed: () {
+                onPressed: () async {
                   HapticFeedback.lightImpact();
-                  appState.toggleWatchlist(movie);
+                  await appState.toggleWatchlist(movie);
+                  if (!mounted) return;
                   _showSnackBar(
                     inWatchlist
                         ? 'Հեռացվեց դիտելու ցանկից'
@@ -414,9 +418,10 @@ class _MovieDetailScreenState extends State<MovieDetailScreen> {
                         children: [
                           Expanded(
                             child: ElevatedButton.icon(
-                              onPressed: () {
+                              onPressed: () async {
                                 HapticFeedback.lightImpact();
-                                appState.toggleWatchlist(movie);
+                                await appState.toggleWatchlist(movie);
+                                if (!mounted) return;
                                 _showSnackBar(
                                   inWatchlist
                                       ? 'Հեռացվեց դիտելու ցանկից'
@@ -445,9 +450,10 @@ class _MovieDetailScreenState extends State<MovieDetailScreen> {
                           const SizedBox(width: 12),
                           Expanded(
                             child: OutlinedButton.icon(
-                              onPressed: () {
+                              onPressed: () async {
                                 HapticFeedback.lightImpact();
-                                appState.toggleWatched(movie);
+                                await appState.toggleWatched(movie);
+                                if (!mounted) return;
                                 _showSnackBar(
                                   isWatched
                                       ? 'Նշվեց որպես չդիտված'
@@ -547,16 +553,17 @@ class _MovieDetailScreenState extends State<MovieDetailScreen> {
                               children: [
                                 Expanded(
                                   child: ElevatedButton(
-                                    onPressed: () {
+                                    onPressed: () async {
                                       HapticFeedback.mediumImpact();
-                                      appState.saveReviewAndRating(
+                                      await appState.saveReviewAndRating(
                                         movie: movie,
                                         rating: _selectedRating,
                                         review: _reviewController.text,
                                       );
+                                      if (!mounted) return;
                                       FocusScope.of(context).unfocus();
-                                      _showSnackBar(
-                                          'Գնահատականն ու կարծիքը պահպանվեցին ✓');
+                                      _showSnackBar('Գնահատականն ու կարծիքը պահպանվեցին ✓');
+                                      await appState.loadOtherReviewsForMovie(movie.id);
                                     },
                                     style: ElevatedButton.styleFrom(
                                       backgroundColor: Colors.redAccent,
@@ -576,10 +583,12 @@ class _MovieDetailScreenState extends State<MovieDetailScreen> {
                                     tooltip: 'Ջնջել կարծիքը',
                                     icon: const Icon(Icons.delete_outline,
                                         color: Colors.redAccent),
-                                    onPressed: () {
+                                    onPressed: () async {
                                       _reviewController.clear();
-                                      appState.deleteReview(movie.id);
+                                      await appState.deleteReview(movie.id);
+                                      if (!mounted) return;
                                       _showSnackBar('Կարծիքը ջնջվեց');
+                                      await appState.loadOtherReviewsForMovie(movie.id);
                                     },
                                   ),
                                 ],

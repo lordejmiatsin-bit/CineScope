@@ -39,7 +39,7 @@ class AdminPanelScreen extends StatelessWidget {
 
     if (confirmed == true) {
       HapticFeedback.mediumImpact();
-      appState.deleteMovie(movie.id);
+      await appState.deleteMovie(movie.id);
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
@@ -253,7 +253,7 @@ class _MovieFormDialogState extends State<_MovieFormDialog> {
     super.dispose();
   }
 
-  void _save() {
+  Future<void> _save() async {
     final title = _titleController.text.trim();
     final genre = _genreController.text.trim();
     final year = int.tryParse(_yearController.text.trim());
@@ -261,8 +261,7 @@ class _MovieFormDialogState extends State<_MovieFormDialog> {
     final desc = _descController.text.trim();
 
     if (title.isEmpty || genre.isEmpty || desc.isEmpty) {
-      setState(
-              () => _errorText = 'Լրացրեք անվանումը, ժանրը և նկարագրությունը');
+      setState(() => _errorText = 'Լրացրեք անվանումը, ժանրը և նկարագրությունը');
       return;
     }
     if (year == null || year < 1900 || year > 2035) {
@@ -285,7 +284,7 @@ class _MovieFormDialogState extends State<_MovieFormDialog> {
     final trailer = _trailerController.text.trim();
 
     if (widget.existingMovie == null) {
-      appState.addMovie(
+      await appState.addMovie(
         title: title,
         genre: genre,
         year: year,
@@ -298,7 +297,7 @@ class _MovieFormDialogState extends State<_MovieFormDialog> {
         cast: castList,
       );
     } else {
-      appState.updateMovie(
+      await appState.updateMovie(
         widget.existingMovie!.copyWith(
           title: title,
           genre: genre,
@@ -316,7 +315,7 @@ class _MovieFormDialogState extends State<_MovieFormDialog> {
     }
 
     HapticFeedback.mediumImpact();
-    Navigator.pop(context);
+    if (mounted) Navigator.pop(context);
   }
 
   InputDecoration _inputDec(String label) => InputDecoration(

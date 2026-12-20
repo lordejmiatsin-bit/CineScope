@@ -14,10 +14,11 @@ class WatchlistScreen extends StatefulWidget {
 }
 
 class _WatchlistScreenState extends State<WatchlistScreen> {
-  void _removeMovie(Movie movie, int index, {bool showUndo = true}) {
+  Future<void> _removeMovie(Movie movie, int index, {bool showUndo = true}) async {
     HapticFeedback.mediumImpact();
-    appState.removeFromWatchlist(movie.id);
+    await appState.removeFromWatchlist(movie.id);
 
+    if (!mounted) return;
     ScaffoldMessenger.of(context).clearSnackBars();
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
@@ -182,7 +183,7 @@ class _WatchlistScreenState extends State<WatchlistScreen> {
       ),
     );
     if (ok == true) {
-      appState.clearWatchlist();
+      await appState.clearWatchlist();
     }
   }
 
