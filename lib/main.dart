@@ -23,6 +23,40 @@ class CineScopeApp extends StatelessWidget {
         brightness: Brightness.dark,
         scaffoldBackgroundColor: const Color(0xFF121212),
       ),
+      builder: (context, child) {
+        return LayoutBuilder(
+          builder: (context, constraints) {
+            if (constraints.maxWidth > 520) {
+              return Container(
+                color: const Color(0xFF070709),
+                alignment: Alignment.center,
+                padding: const EdgeInsets.symmetric(vertical: 16),
+                child: Container(
+                  constraints:
+                  const BoxConstraints(maxWidth: 420, maxHeight: 880),
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(28),
+                    border: Border.all(
+                      color: const Color.fromRGBO(255, 255, 255, 0.12),
+                      width: 1.5,
+                    ),
+                    boxShadow: const [
+                      BoxShadow(
+                        color: Color.fromRGBO(0, 0, 0, 0.75),
+                        blurRadius: 40,
+                        spreadRadius: 4,
+                      ),
+                    ],
+                  ),
+                  clipBehavior: Clip.antiAlias,
+                  child: child,
+                ),
+              );
+            }
+            return child ?? const SizedBox.shrink();
+          },
+        );
+      },
       home: const LoginScreen(),
     );
   }
@@ -146,24 +180,24 @@ class _MainWrapperScreenState extends State<MainWrapperScreen>
               height: 64,
               padding: const EdgeInsets.all(6),
               decoration: BoxDecoration(
-                gradient: LinearGradient(
+                gradient: const LinearGradient(
                   begin: Alignment.topCenter,
                   end: Alignment.bottomCenter,
                   colors: [
-                    Colors.white.withOpacity(0.14),
-                    const Color(0xFF1A1A1A).withOpacity(0.68),
+                    Color.fromRGBO(255, 255, 255, 0.14),
+                    Color.fromRGBO(26, 26, 26, 0.68),
                   ],
                 ),
                 borderRadius: BorderRadius.circular(32),
                 border: Border.all(
-                  color: Colors.white.withOpacity(0.18),
+                  color: const Color.fromRGBO(255, 255, 255, 0.18),
                   width: 1.2,
                 ),
-                boxShadow: [
+                boxShadow: const [
                   BoxShadow(
-                    color: Colors.black.withOpacity(0.55),
+                    color: Color.fromRGBO(0, 0, 0, 0.55),
                     blurRadius: 28,
-                    offset: const Offset(0, 12),
+                    offset: Offset(0, 12),
                   ),
                 ],
               ),
@@ -226,23 +260,24 @@ class _MainWrapperScreenState extends State<MainWrapperScreen>
                                 scaleY: 1.0 - stretch * 0.12,
                                 child: Container(
                                   decoration: BoxDecoration(
-                                    gradient: LinearGradient(
+                                    gradient: const LinearGradient(
                                       begin: Alignment.topLeft,
                                       end: Alignment.bottomRight,
                                       colors: [
-                                        Colors.redAccent.withOpacity(0.42),
-                                        Colors.redAccent.withOpacity(0.18),
+                                        Color.fromRGBO(255, 82, 82, 0.42),
+                                        Color.fromRGBO(255, 82, 82, 0.18),
                                       ],
                                     ),
                                     borderRadius: BorderRadius.circular(26),
                                     border: Border.all(
-                                      color: Colors.redAccent.withOpacity(0.6),
+                                      color:
+                                      const Color.fromRGBO(255, 82, 82, 0.6),
                                       width: 1.1,
                                     ),
-                                    boxShadow: [
+                                    boxShadow: const [
                                       BoxShadow(
                                         color:
-                                        Colors.redAccent.withOpacity(0.32),
+                                        Color.fromRGBO(255, 82, 82, 0.32),
                                         blurRadius: 16,
                                         spreadRadius: 1,
                                       ),
@@ -274,7 +309,8 @@ class _MainWrapperScreenState extends State<MainWrapperScreen>
                                         size: 24,
                                         color: isSelected
                                             ? Colors.white
-                                            : Colors.white.withOpacity(0.55),
+                                            : const Color.fromRGBO(
+                                            255, 255, 255, 0.55),
                                       ),
                                     ),
                                     const SizedBox(height: 4),
@@ -288,10 +324,10 @@ class _MainWrapperScreenState extends State<MainWrapperScreen>
                                         color: Colors.redAccent,
                                         borderRadius: BorderRadius.circular(2),
                                         boxShadow: isSelected
-                                            ? [
+                                            ? const [
                                           BoxShadow(
-                                            color: Colors.redAccent
-                                                .withOpacity(0.8),
+                                            color: Color.fromRGBO(
+                                                255, 82, 82, 0.8),
                                             blurRadius: 6,
                                           ),
                                         ]

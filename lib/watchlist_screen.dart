@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'app_state.dart';
 import 'movie_detail_screen.dart';
 import 'movie_model.dart';
+import 'poster_widgets.dart';
 
 class WatchlistScreen extends StatefulWidget {
   const WatchlistScreen({super.key});
@@ -158,43 +159,79 @@ class _WatchlistScreenState extends State<WatchlistScreen> {
     }
   }
 
+  Future<void> _confirmClearAll() async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: const Color(0xFF1E1E1E),
+        title: const Text('Մաքրել ամբողջ ցանկը'),
+        content: const Text('Վստա՞հ եք, որ ուզում եք դատարկել դիտելու ցանկը։'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Չեղարկել',
+                style: TextStyle(color: Colors.white70)),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(backgroundColor: Colors.redAccent),
+            onPressed: () => Navigator.pop(ctx, true),
+            child:
+            const Text('Մաքրել', style: TextStyle(color: Colors.white)),
+          ),
+        ],
+      ),
+    );
+    if (ok == true) {
+      appState.clearWatchlist();
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      extendBodyBehindAppBar: true,
-      appBar: AppBar(
-        title: const Text('Դիտելու ցանկ'),
-        backgroundColor: Colors.transparent,
-        elevation: 0,
-        flexibleSpace: ClipRect(
-          child: BackdropFilter(
-            filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
-            child: Container(
-              color: const Color.fromRGBO(18, 18, 18, 0.55),
+    return ListenableBuilder(
+      listenable: appState,
+      builder: (context, _) {
+        final movies = appState.watchlist;
+
+        return Scaffold(
+          extendBodyBehindAppBar: true,
+          appBar: AppBar(
+            title: const Text('Դիտելու ցանկ'),
+            backgroundColor: Colors.transparent,
+            elevation: 0,
+            actions: [
+              if (movies.isNotEmpty)
+                IconButton(
+                  tooltip: 'Մաքրել ցանկը',
+                  icon: const Icon(Icons.delete_sweep_outlined,
+                      color: Colors.white70),
+                  onPressed: _confirmClearAll,
+                ),
+            ],
+            flexibleSpace: ClipRect(
+              child: BackdropFilter(
+                filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
+                child: Container(
+                  color: const Color.fromRGBO(18, 18, 18, 0.55),
+                ),
+              ),
             ),
           ),
-        ),
-      ),
-      body: Container(
-        width: double.infinity,
-        height: double.infinity,
-        decoration: const BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: [
-              Color(0xFF1F1215),
-              Color(0xFF121212),
-              Color(0xFF10151C),
-            ],
-          ),
-        ),
-        child: ListenableBuilder(
-          listenable: appState,
-          builder: (context, _) {
-            final movies = appState.watchlist;
-
-            return AnimatedSwitcher(
+          body: Container(
+            width: double.infinity,
+            height: double.infinity,
+            decoration: const BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [
+                  Color(0xFF1F1215),
+                  Color(0xFF121212),
+                  Color(0xFF10151C),
+                ],
+              ),
+            ),
+            child: AnimatedSwitcher(
               duration: const Duration(milliseconds: 300),
               switchInCurve: Curves.easeOutCubic,
               switchOutCurve: Curves.easeInCubic,
@@ -231,7 +268,7 @@ class _WatchlistScreenState extends State<WatchlistScreen> {
                             ),
                             SizedBox(height: 16),
                             Text(
-                              'Դատարկ է',
+                              'Ցանկը դատարկ է',
                               style: TextStyle(
                                 fontSize: 22,
                                 fontWeight: FontWeight.bold,
@@ -239,11 +276,11 @@ class _WatchlistScreenState extends State<WatchlistScreen> {
                             ),
                             SizedBox(height: 8),
                             Text(
-                              'Ձեր դիտելու ցանկում դեռ ֆիլմեր չկան',
+                              'Գլխավոր էջից սեղմեք ֆիլմերի կողքի պահպանման նշանին՝ ցանկը լցնելու համար',
                               textAlign: TextAlign.center,
                               style: TextStyle(
                                 color: Colors.white60,
-                                fontSize: 15,
+                                fontSize: 14,
                               ),
                             ),
                           ],
@@ -320,22 +357,16 @@ class _WatchlistScreenState extends State<WatchlistScreen> {
                               },
                               contentPadding: const EdgeInsets.symmetric(
                                 horizontal: 14,
-                                vertical: 10,
+                                vertical: 8,
                               ),
-                              leading: Container(
-                                width: 50,
-                                height: 50,
-                                decoration: BoxDecoration(
-                                  color: const Color.fromRGBO(
-                                      255, 82, 82, 0.2),
-                                  borderRadius: BorderRadius.circular(12),
-                                  border: Border.all(
-                                    color: const Color.fromRGBO(
-                                        255, 82, 82, 0.4),
-                                  ),
+                              leading: SizedBox(
+                                width: 48,
+                                height: 66,
+                                child: MoviePosterView(
+                                  movie: movie,
+                                  borderRadius: 10,
+                                  compact: true,
                                 ),
-                                child: const Icon(Icons.movie_rounded,
-                                    color: Colors.redAccent),
                               ),
                               title: Text(
                                 movie.title,
@@ -347,7 +378,7 @@ class _WatchlistScreenState extends State<WatchlistScreen> {
                               subtitle: Padding(
                                 padding: const EdgeInsets.only(top: 4),
                                 child: Text(
-                                  '${movie.genre} • ★ ${movie.rating.toStringAsFixed(1)}',
+                                  '${movie.genre} • ${movie.year} • ★ ${movie.rating.toStringAsFixed(1)}',
                                   style: const TextStyle(
                                     color: Colors.white60,
                                     fontSize: 13,
@@ -368,10 +399,10 @@ class _WatchlistScreenState extends State<WatchlistScreen> {
                   );
                 },
               ),
-            );
-          },
-        ),
-      ),
+            ),
+          ),
+        );
+      },
     );
   }
 }

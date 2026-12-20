@@ -1,8 +1,11 @@
 import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'admin_panel_screen.dart';
 import 'app_state.dart';
 import 'login_screen.dart';
+import 'movie_detail_screen.dart';
+import 'poster_widgets.dart';
 
 class ProfileScreen extends StatefulWidget {
   const ProfileScreen({super.key});
@@ -12,15 +15,47 @@ class ProfileScreen extends StatefulWidget {
 }
 
 class _ProfileScreenState extends State<ProfileScreen> {
-  final List<String> _favoriteGenres = [
-    'Sci-Fi',
-    'Action',
-    'Adventure',
-    'Drama'
-  ];
-  String? _selectedGenre = 'Sci-Fi';
-  bool _notificationsEnabled = true;
-  bool _autoSaveWatchlist = false;
+  Future<void> _editUserName() async {
+    final controller = TextEditingController(text: appState.userName);
+    final newName = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: const Color(0xFF1E1E1E),
+        title: const Text('Փոխել անունը'),
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          decoration: InputDecoration(
+            hintText: 'Մուտքագրեք նոր անունը',
+            filled: true,
+            fillColor: const Color(0xFF141414),
+            border: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(10),
+              borderSide: BorderSide.none,
+            ),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Չեղարկել',
+                style: TextStyle(color: Colors.white70)),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(backgroundColor: Colors.redAccent),
+            onPressed: () => Navigator.pop(ctx, controller.text),
+            child: const Text('Պահպանել',
+                style: TextStyle(color: Colors.white)),
+          ),
+        ],
+      ),
+    );
+    controller.dispose();
+
+    if (newName != null && newName.trim().isNotEmpty) {
+      appState.updateUserName(newName);
+    }
+  }
 
   Widget _buildGlassCard({
     required Widget child,
@@ -50,10 +85,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
     return Expanded(
       child: _buildGlassCard(
         radius: 16,
-        padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 8),
+        padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 8),
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
-          crossAxisAlignment: CrossAxisAlignment.center,
           children: [
             Text(
               value,
@@ -80,7 +114,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     return Scaffold(
       extendBodyBehindAppBar: true,
       appBar: AppBar(
-        title: const Text('Իմ պրոֆիլը և վիճակագրությունը'),
+        title: const Text('Իմ պրոֆիլը'),
         backgroundColor: Colors.transparent,
         elevation: 0,
         flexibleSpace: ClipRect(
@@ -109,44 +143,40 @@ class _ProfileScreenState extends State<ProfileScreen> {
         child: ListenableBuilder(
           listenable: appState,
           builder: (context, _) {
+            final watched = appState.watchedMovies;
+            final breakdown = appState.genreBreakdown;
+
             return SingleChildScrollView(
               padding: const EdgeInsets.fromLTRB(16, 104, 16, 110),
               child: Column(
-                mainAxisAlignment: MainAxisAlignment.start,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   _buildGlassCard(
                     padding: const EdgeInsets.all(20),
                     radius: 22,
                     child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      crossAxisAlignment: CrossAxisAlignment.center,
                       children: [
-                        Container(
-                          padding: const EdgeInsets.all(3),
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            border: Border.all(
-                              color: const Color.fromRGBO(255, 82, 82, 0.65),
-                              width: 2,
-                            ),
-                          ),
-                          child: const CircleAvatar(
-                            radius: 44,
-                            backgroundColor: Colors.redAccent,
-                            child: Icon(Icons.person,
-                                size: 44, color: Colors.white),
-                          ),
+                        ActorAvatarView(
+                          name: appState.userName,
+                          radius: 40,
                         ),
-                        const SizedBox(height: 14),
-                        Text(
-                          appState.userName,
-                          textAlign: TextAlign.center,
-                          style: const TextStyle(
-                              fontSize: 21, fontWeight: FontWeight.bold),
+                        const SizedBox(height: 12),
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Text(
+                              appState.userName,
+                              style: const TextStyle(
+                                  fontSize: 21, fontWeight: FontWeight.bold),
+                            ),
+                            IconButton(
+                              icon: const Icon(Icons.edit,
+                                  size: 18, color: Colors.white60),
+                              onPressed: _editUserName,
+                            ),
+                          ],
                         ),
                         if (appState.isAdmin) ...[
-                          const SizedBox(height: 8),
                           Container(
                             padding: const EdgeInsets.symmetric(
                                 horizontal: 12, vertical: 4),
@@ -164,147 +194,219 @@ class _ProfileScreenState extends State<ProfileScreen> {
                               ),
                             ),
                           ),
+                          const SizedBox(height: 12),
+                          SizedBox(
+                            width: double.infinity,
+                            child: ElevatedButton.icon(
+                              onPressed: () {
+                                Navigator.push(
+                                  context,
+                                  MaterialPageRoute(
+                                      builder: (_) => const AdminPanelScreen()),
+                                );
+                              },
+                              icon: const Icon(Icons.admin_panel_settings),
+                              label: const Text('Բացել Ադմին Պանելը'),
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: Colors.redAccent,
+                                foregroundColor: Colors.white,
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                              ),
+                            ),
+                          ),
                         ],
                         const SizedBox(height: 6),
                         Text(
-                          'Սիրելի ժանրը՝ ${appState.topGenre}',
-                          textAlign: TextAlign.center,
+                          'Նախընտրելի ժանրը՝ ${appState.topGenre}',
                           style: const TextStyle(
-                              color: Colors.white60, fontSize: 14),
+                              color: Colors.white60, fontSize: 13),
                         ),
                       ],
                     ),
                   ),
-                  const SizedBox(height: 18),
+                  const SizedBox(height: 16),
                   Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       _buildStatCard('${appState.watchedCount}', 'Դիտված ֆիլմ'),
                       const SizedBox(width: 10),
                       _buildStatCard(
-                          appState.averageRating, 'Միջին գնահատական'),
+                          '${appState.watchlistCount}', 'Դիտելու ցանկ'),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  Row(
+                    children: [
+                      _buildStatCard(
+                          appState.averageRating, 'Իմ միջին գնահատ.'),
                       const SizedBox(width: 10),
                       _buildStatCard('${appState.reviewsCount}', 'Կարծիքներ'),
                     ],
                   ),
-                  const SizedBox(height: 18),
+                  const SizedBox(height: 16),
                   _buildGlassCard(
                     child: Column(
-                      mainAxisAlignment: MainAxisAlignment.start,
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         const Text(
-                          'Սիրելի ժանրեր',
+                          'Ժանրերի վիճակագրություն',
                           style: TextStyle(
-                              fontSize: 17, fontWeight: FontWeight.bold),
+                              fontSize: 16, fontWeight: FontWeight.bold),
                         ),
                         const SizedBox(height: 12),
-                        Wrap(
-                          spacing: 8,
-                          runSpacing: 8,
-                          children: _favoriteGenres.map((genre) {
-                            final bool isSelected = _selectedGenre == genre;
-                            return ChoiceChip(
-                              label: Text(genre),
-                              selected: isSelected,
-                              selectedColor: Colors.redAccent,
-                              backgroundColor:
-                              const Color.fromRGBO(255, 255, 255, 0.05),
-                              labelStyle: TextStyle(
-                                color:
-                                isSelected ? Colors.white : Colors.white70,
-                                fontWeight: isSelected
-                                    ? FontWeight.w600
-                                    : FontWeight.normal,
+                        if (breakdown.isEmpty)
+                          const Text(
+                            'Նշեք դիտված ֆիլմեր՝ ձեր նախընտրելի ժանրերն ավտոմատ հաշվելու համար։',
+                            style:
+                            TextStyle(color: Colors.white54, fontSize: 13),
+                          )
+                        else
+                          ...breakdown.entries.map((e) {
+                            final ratio = e.value / appState.watchedCount;
+                            return Padding(
+                              padding: const EdgeInsets.only(bottom: 10),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Row(
+                                    mainAxisAlignment:
+                                    MainAxisAlignment.spaceBetween,
+                                    children: [
+                                      Text(e.key,
+                                          style: const TextStyle(
+                                              fontSize: 13,
+                                              fontWeight: FontWeight.w600)),
+                                      Text('${e.value} ֆիլմ',
+                                          style: const TextStyle(
+                                              color: Colors.white60,
+                                              fontSize: 12)),
+                                    ],
+                                  ),
+                                  const SizedBox(height: 5),
+                                  LinearProgressIndicator(
+                                    value: ratio,
+                                    minHeight: 7,
+                                    borderRadius: BorderRadius.circular(6),
+                                    backgroundColor: const Color.fromRGBO(
+                                        255, 255, 255, 0.1),
+                                    color: Colors.redAccent,
+                                  ),
+                                ],
                               ),
-                              side: BorderSide(
-                                color: isSelected
-                                    ? Colors.redAccent
-                                    : const Color.fromRGBO(255, 255, 255, 0.16),
+                            );
+                          }),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  _buildGlassCard(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Դիտած ֆիլմեր և կարծիքներ (${watched.length})',
+                          style: const TextStyle(
+                              fontSize: 16, fontWeight: FontWeight.bold),
+                        ),
+                        const SizedBox(height: 10),
+                        if (watched.isEmpty)
+                          const Text(
+                            'Դուք դեռ ոչ մի ֆիլմ չեք նշել որպես դիտված։',
+                            style:
+                            TextStyle(color: Colors.white54, fontSize: 13),
+                          )
+                        else
+                          ...watched.map((movie) {
+                            final rating = appState.getUserRating(movie.id);
+                            final review = appState.getUserReview(movie.id);
+
+                            return ListTile(
+                              contentPadding: EdgeInsets.zero,
+                              leading: SizedBox(
+                                width: 40,
+                                height: 54,
+                                child: MoviePosterView(
+                                  movie: movie,
+                                  borderRadius: 8,
+                                  compact: true,
+                                ),
                               ),
-                              onSelected: (selected) {
-                                HapticFeedback.selectionClick();
-                                setState(() {
-                                  _selectedGenre = selected ? genre : null;
-                                });
+                              title: Text(
+                                movie.title,
+                                style: const TextStyle(
+                                    fontWeight: FontWeight.bold, fontSize: 15),
+                              ),
+                              subtitle: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  if (rating != null)
+                                    Text(
+                                      'Իմ գնահատականը՝ $rating / 10 ★',
+                                      style: const TextStyle(
+                                          color: Colors.amber, fontSize: 12),
+                                    ),
+                                  if (review.isNotEmpty)
+                                    Text(
+                                      '«$review»',
+                                      style: const TextStyle(
+                                          color: Colors.white70, fontSize: 12),
+                                    ),
+                                ],
+                              ),
+                              trailing: IconButton(
+                                tooltip: 'Դարձնել չդիտված',
+                                icon: const Icon(Icons.close,
+                                    color: Colors.white54, size: 18),
+                                onPressed: () => appState.toggleWatched(movie),
+                              ),
+                              onTap: () {
+                                Navigator.push(
+                                  context,
+                                  MaterialPageRoute(
+                                    builder: (_) =>
+                                        MovieDetailScreen(movie: movie),
+                                  ),
+                                );
                               },
                             );
-                          }).toList(),
-                        ),
+                          }),
                       ],
                     ),
                   ),
-                  const SizedBox(height: 18),
+                  const SizedBox(height: 16),
                   _buildGlassCard(
                     padding:
-                    const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.start,
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                    const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          crossAxisAlignment: CrossAxisAlignment.center,
-                          children: [
-                            const Expanded(
-                              child: Text(
-                                'Ծանուցումներ (Notifications)',
-                                style: TextStyle(fontSize: 15),
-                              ),
-                            ),
-                            Switch(
-                              value: _notificationsEnabled,
-                              thumbColor:
-                              WidgetStateProperty.all(Colors.white),
-                              activeTrackColor: Colors.redAccent,
-                              onChanged: (bool value) {
-                                HapticFeedback.lightImpact();
-                                setState(() {
-                                  _notificationsEnabled = value;
-                                });
-                              },
-                            ),
-                          ],
+                        const Expanded(
+                          child: Text(
+                            'Դիտված նշելիս հեռացնել ցանկից',
+                            style: TextStyle(fontSize: 14),
+                          ),
                         ),
-                        const Divider(
-                            color: Color.fromRGBO(255, 255, 255, 0.1)),
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          crossAxisAlignment: CrossAxisAlignment.center,
-                          children: [
-                            const Expanded(
-                              child: Text(
-                                'Ավտոմատ պահպանում',
-                                style: TextStyle(fontSize: 15),
-                              ),
-                            ),
-                            Switch(
-                              value: _autoSaveWatchlist,
-                              thumbColor:
-                              WidgetStateProperty.all(Colors.white),
-                              activeTrackColor: Colors.redAccent,
-                              onChanged: (bool value) {
-                                HapticFeedback.lightImpact();
-                                setState(() {
-                                  _autoSaveWatchlist = value;
-                                });
-                              },
-                            ),
-                          ],
+                        Switch(
+                          value: appState.autoRemoveFromWatchlist,
+                          thumbColor: WidgetStateProperty.all(Colors.white),
+                          activeTrackColor: Colors.redAccent,
+                          onChanged: (val) {
+                            HapticFeedback.lightImpact();
+                            appState.setAutoRemoveFromWatchlist(val);
+                          },
                         ),
                       ],
                     ),
                   ),
-                  const SizedBox(height: 18),
+                  const SizedBox(height: 16),
                   OutlinedButton.icon(
                     onPressed: () {
                       HapticFeedback.mediumImpact();
                       appState.logout();
                       Navigator.pushAndRemoveUntil(
                         context,
-                        MaterialPageRoute(
-                            builder: (_) => const LoginScreen()),
+                        MaterialPageRoute(builder: (_) => const LoginScreen()),
                             (route) => false,
                       );
                     },
